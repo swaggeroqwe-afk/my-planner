@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Arcane Study Planner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Crimson+Text&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:#0f0f14;
+  --card:#1c1c24;
+  --paper:#2a2a35;
+  --text:#e8e6e3;
+  --muted:#b0aea9;
+  --accent:#bfa76f;
+  --accent-dark:#8f7a45;
+  --input-bg:#14141b;
+  --button-text:#0f0f14;
+}
+* {box-sizing:border-box;-webkit-tap-highlight-color: transparent;}
+body {margin:0;font-family:'Crimson Text', serif;background:var(--bg);color:var(--text);}
+.app {max-width:420px;margin:auto;padding:16px;}
+.card {
+  background:linear-gradient(180deg,var(--paper),var(--card));
+  border-radius:18px;
+  padding:14px;
+  margin-bottom:14px;
+  border:1px solid rgba(191,167,111,.25);
+  box-shadow:0 10px 30px rgba(0,0,0,.6);
+}
+h1,h2 {font-family:'Playfair Display', serif;margin:0 0 10px;color:var(--accent);}
+.small {font-size:12px;color:var(--muted);}
+input, select {
+  width:100%;
+  padding:12px;
+  margin-top:8px;
+  border-radius:12px;
+  background:var(--input-bg);
+  color:var(--text);
+  border:1px solid rgba(191,167,111,.35);
+  outline:none;
+}
+button {
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border-radius:14px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-dark));
+  color:var(--button-text);
+  font-weight:700;
+  border:none;
+}
+.task {
+  background:#14141b;
+  padding:10px;
+  border-radius:12px;
+  margin-top:8px;
+  font-size:14px;
+  border-left:4px solid var(--accent);
+}
+.task.done {opacity:.45;text-decoration:line-through;}
+.stats {display:flex;justify-content:space-between;font-size:14px;color:var(--muted);}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+  <div class="card">
+    <h1>📜 Arcane Planner</h1>
+    <div class="small">Dark Academia · Study · Destiny</div>
+  </div>
+
+  <div class="card">
+    <h2>🧠 Study Planner</h2>
+    <select id="category">
+      <option>IELTS Reading</option>
+      <option>IELTS Listening</option>
+      <option>IELTS Writing</option>
+      <option>IELTS Speaking</option>
+      <option>University Documents</option>
+      <option>Essays & Motivation Letters</option>
+    </select>
+    <input id="taskText" placeholder="Study task or goal">
+    <input id="taskDate" type="date">
+    <button onclick="addTask()">Add Task</button>
+  </div>
+
+  <div class="card">
+    <h2>📚 Tasks</h2>
+    <div id="tasks"></div>
+  </div>
+
+  <div class="card">
+    <h2>📈 Statistics</h2>
+    <div class="stats">
+      <div>Total: <span id="total">0</span></div>
+      <div>Done: <span id="done">0</span></div>
+      <div>Progress: <span id="percent">0%</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDccaj775cGAjU_c67Y0cGkr3_h-vKXn6s",
+  authDomain: "aiana-planner.firebaseapp.com",
+  projectId: "aiana-planner",
+  storageBucket: "aiana-planner.firebasestorage.app",
+  messagingSenderId: "750628598731",
+  appId: "1:750628598731:web:58e7a6696ce741b14dfc4e"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+</script>
+
+<script>
+const tasksDiv = document.getElementById("tasks");
+const total = document.getElementById("total");
+const doneEl = document.getElementById("done");
+const percent = document.getElementById("percent");
+const taskText = document.getElementById("taskText");
+const category = document.getElementById("category");
+const taskDate = document.getElementById("taskDate");
+
+function addTask(){
+  const text = taskText.value;
+  const date = taskDate.value;
+  const cat = category.value;
+  if(!text) return;
+
+  db.collection("tasks").add({
+    text,
+    date,
+    cat,
+    done:false,
+    created: firebase.firestore.FieldValue.serverTimestamp()
+  });
+
+  taskText.value = "";
+  taskDate.value = "";
+}
+
+function toggleTask(id, current){
+  db.collection("tasks").doc(id).update({ done: !current });
+}
+
+function render(snapshot){
+  tasksDiv.innerHTML="";
+  let doneCount = 0;
+
+  snapshot.forEach(doc=>{
+    const t = doc.data();
+    if(t.done) doneCount++;
+
+    const div = document.createElement("div");
+    div.className = "task" + (t.done ? " done" : "");
+    div.innerHTML = `
+      <b>${t.cat}</b><br>
+      ${t.text}<br>
+      <span class="small">${t.date || ""}</span>
+    `;
+    div.onclick = () => toggleTask(doc.id, t.done);
+    tasksDiv.appendChild(div);
+  });
+
+  total.innerText = snapshot.size;
+  doneEl.innerText = doneCount;
+  percent.innerText = snapshot.size
+    ? Math.round(doneCount / snapshot.size * 100) + "%"
+    : "0%";
+}
+
+db.collection("tasks")
+  .orderBy("created", "asc")
+  .onSnapshot(render);
+</script>
+
+</body>
+</html>
